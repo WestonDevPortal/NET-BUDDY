@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NET//BUDDY — CCNA Study Tool</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* --- THEME ENGINE --- */
+:root {
+  --bg-deep: #05070a;
+  --bg-main: #0a0e17;
+  --bg-card: #0d1117;
+  --bg-elevated: #161b27;
+  --border: #1e2d40;
+  --accent-cyan: #00d4ff;
+  --accent-green: #00ff88;
+  --text-primary: #e2e8f0;
+  --text-secondary: #8b9ab3;
+  --font: 'Fira Code', 'Courier New', monospace;
+}
+
+body.light-mode {
+  --bg-deep: #f0f2f5;
+  --bg-main: #ffffff;
+  --bg-card: #ffffff;
+  --bg-elevated: #f1f5f9;
+  --border: #cbd5e1;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --accent-cyan: #0284c7;
+  --accent-green: #16a34a;
+}
+
+/* --- BASE --- */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: var(--font);
+  background: var(--bg-deep);
+  color: var(--text-primary);
+  line-height: 1.6;
+  transition: 0.2s ease;
+}
+
+/* --- NAVIGATION --- */
+#top-bar {
+  position: sticky; top: 0; z-index: 1000;
+  background: var(--bg-main);
+  border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; padding: 0 20px; height: 60px;
+}
+
+.logo { font-weight: 800; color: var(--accent-cyan); letter-spacing: 1px; cursor: pointer; }
+.logo span { color: var(--accent-green); }
+
+nav { display: flex; gap: 5px; margin-left: auto; }
+.nav-btn {
+  background: none; border: none; padding: 8px 12px;
+  color: var(--text-secondary); cursor: pointer; font-family: var(--font);
+  font-size: 0.7rem; border-radius: 4px; transition: 0.2s;
+}
+.nav-btn:hover { background: var(--bg-elevated); color: var(--text-primary); }
+.nav-btn.active { color: var(--accent-cyan); background: rgba(0,212,255,0.1); }
+
+/* --- LAYOUT --- */
+#main-content { max-width: 1100px; margin: 0 auto; padding: 30px; }
+.card { background: var(--bg-card); border: 1px solid var(--border); padding: 20px; border-radius: 6px; margin-bottom: 20px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; }
+
+/* --- COMPONENTS --- */
+.btn {
+  padding: 10px 20px; border-radius: 4px; border: 1px solid transparent;
+  font-family: var(--font); cursor: pointer; font-size: 0.8rem;
+}
+.btn-primary { background: var(--accent-cyan); color: #000; font-weight: 600; }
+.btn-outline { border-color: var(--accent-cyan); color: var(--accent-cyan); background: transparent; }
+
+input, textarea, select {
+  background: var(--bg-elevated); border: 1px solid var(--border);
+  color: var(--text-primary); padding: 12px; font-family: var(--font);
+  width: 100%; border-radius: 4px; outline: none;
+}
+input:focus { border-color: var(--accent-cyan); }
+
+.terminal {
+  background: #000; color: #00ff88; padding: 20px;
+  border-radius: 6px; font-size: 0.85rem; min-height: 300px;
+  border: 1px solid var(--border);
+}
+
+.hidden { display: none; }
+h2 { margin-bottom: 20px; font-size: 1.4rem; border-left: 4px solid var(--accent-cyan); padding-left: 15px; }
+
+</style>
+</head>
+<body>
+
+<div id="app">
+  <header id="top-bar">
+    <div class="logo" onclick="location.hash='dashboard'">NET<span>//</span>BUDDY</div>
+    <nav>
+      <button class="nav-btn" onclick="location.hash='dashboard'">DASHBOARD</button>
+      <button class="nav-btn" onclick="location.hash='notes'">STUDY_NOTES</button>
+      <button class="nav-btn" onclick="location.hash='subnet'">SUBNET_LAB</button>
+      <button class="nav-btn" onclick="location.hash='cli'">IOS_SIM</button>
+      <button class="nav-btn" onclick="location.hash='settings'">SETTINGS</button>
+    </nav>
+  </header>
+
+  <main id="main-content"></main>
+</div>
+
+<script>
+'use strict';
+
+
+// DATA MANAGEMENT
+
+const Store = {
+  save(key, data) { localStorage.setItem(key, JSON.stringify(data)); },
+  get(key, fallback) {
+    const data = localStorage.getItem(key);
+    return data ? JSON.parse(data) : fallback;
+  },
+  getNotes() { return this.get('nb_notes', []); },
+  getSettings() { 
+    return this.get('nb_settings', { 
+      username: 'NetAdmin', 
+      theme: 'dark', 
+      fontSize: '14px' 
+    }); 
+  }
+};
+
+
+// ROUTER ENGINE
+
+const Router = {
+  routes: {
+    'dashboard': renderDashboard,
+    'notes': renderNotes,
+    'subnet': renderSubnet,
+    'cli': renderCLI,
+    'settings': renderSettings
+  },
+  init() {
+    window.addEventListener('hashchange', () => this.route());
+    if (!window.location.hash) window.location.hash = 'dashboard';
+    this.route();
+    this.applyTheme();
+  },
+  route() {
+    const hash = window.location.hash.slice(1) || 'dashboard';
+    const renderFn = this.routes[hash] || renderDashboard;
+    const main = document.getElementById('main-content');
+    
+    // Update Nav UI
+    document.querySelectorAll('.nav-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.getAttribute('onclick').includes(hash));
+    });
+
+    main.innerHTML = '';
+    renderFn(main);
+  },
+  applyTheme() {
+    const s = Store.getSettings();
+    document.body.classList.toggle('light-mode', s.theme === 'light');
+    document.body.style.fontSize = s.fontSize;
+  }
+};
+
+
+// PAGE: DASHBOARD
+
+function renderDashboard(container) {
+  const notes = Store.getNotes();
+  const settings = Store.getSettings();
+  
+  container.innerHTML = `
+    <h2>Welcome, ${settings.username}</h2>
+    <div class="grid">
+      <div class="card">
+        <h3>Quick Stats</h3>
+        <p style="margin-top:10px">Total Notes: <strong>${notes.length}</strong></p>
+        <p>Lab Proficiency: <strong>Intermediate</strong></p>
+      </div>
+      <div class="card">
+        <h3>Exam Readiness</h3>
+        <div style="height:10px; background:var(--bg-elevated); border-radius:5px; margin: 15px 0">
+          <div style="width:${Math.min(notes.length * 5, 100)}%; height:100%; background:var(--accent-green); border-radius:5px"></div>
+        </div>
+        <p style="font-size:0.8rem">Based on your documentation volume.</p>
+      </div>
+    </div>
+  `;
+}
+
+
+// PAGE: STUDY NOTES
+
+function renderNotes(container) {
+  const notes = Store.getNotes();
+  container.innerHTML = `
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px">
+      <h2>Study Notes</h2>
+      <button class="btn btn-primary" id="add-note-btn">+ New Entry</button>
+    </div>
+    
+    <div id="note-form" class="card hidden">
+      <input type="text" id="note-title" placeholder="Topic Name..." style="margin-bottom:10px">
+      <textarea id="note-body" placeholder="Configuration, concepts, or CLI commands..." style="height:150px; margin-bottom:10px"></textarea>
+      <button class="btn btn-primary" id="save-note">Save Note</button>
+    </div>
+
+    <div class="grid" id="notes-grid"></div>
+  `;
+
+  const form = document.getElementById('note-form');
+  const grid = document.getElementById('notes-grid');
+
+  document.getElementById('add-note-btn').onclick = () => form.classList.toggle('hidden');
+
+  document.getElementById('save-note').onclick = () => {
+    const title = document.getElementById('note-title').value;
+    const content = document.getElementById('note-body').value;
+    if (!title || !content) return;
+
+    const allNotes = Store.getNotes();
+    allNotes.unshift({ title, content, date: new Date().toLocaleDateString() });
+    Store.save('nb_notes', allNotes);
+    renderNotes(container);
+  };
+
+  notes.forEach(n => {
+    const div = document.createElement('div');
+    div.className = 'card';
+    div.innerHTML = `<h3>${n.title}</h3><p style="font-size:0.85rem; margin-top:10px; white-space:pre-wrap">${n.content}</p><small style="display:block; margin-top:15px; color:var(--text-secondary)">${n.date}</small>`;
+    grid.appendChild(div);
+  });
+}
+
+
+// PAGE: SUBNET LAB (RESUME FEATURE)
+
+function renderSubnet(container) {
+  const problem = { ip: '192.168.10.45', cidr: 27, netId: '192.168.10.32' };
+  
+  container.innerHTML = `
+    <h2>Subnetting Lab</h2>
+    <div class="card" style="text-align:center">
+      <p>Identify the Network ID for the following host:</p>
+      <h1 style="color:var(--accent-cyan); margin: 20px 0">${problem.ip} /${problem.cidr}</h1>
+      <input type="text" id="subnet-ans" placeholder="Answer (e.g. 192.168.1.0)" style="max-width:300px; margin-bottom:15px">
+      <br>
+      <button class="btn btn-primary" id="check-subnet">Submit Answer</button>
+      <div id="subnet-fb" style="margin-top:20px"></div>
+    </div>
+  `;
+
+  document.getElementById('check-subnet').onclick = () => {
+    const ans = document.getElementById('subnet-ans').value.trim();
+    const fb = document.getElementById('subnet-fb');
+    if (ans === problem.netId) {
+      fb.innerHTML = '<span style="color:var(--accent-green)">✓ Correct. Route table entry verified.</span>';
+    } else {
+      fb.innerHTML = `<span style="color:var(--accent-red)">✗ Incorrect. The Network ID is ${problem.netId}</span>`;
+    }
+  };
+}
+
+// PAGE: CLI SIMULATOR
+
+function renderCLI(container) {
+  const settings = Store.getSettings();
+  container.innerHTML = `
+    <h2>IOS Simulator</h2>
+    <div class="terminal" id="term-body">
+      <div style="margin-bottom:10px">Cisco IOS Software, Virtual Switch Emulator</div>
+      <div id="term-out"></div>
+      <div style="display:flex; gap:5px">
+        <span style="color:var(--accent-cyan)">${settings.username}></span>
+        <input type="text" id="term-in" style="background:none; border:none; color:#fff; padding:0; width:100%">
+      </div>
+    </div>
+  `;
+
+  const input = document.getElementById('term-in');
+  const output = document.getElementById('term-out');
+  input.focus();
+
+  input.onkeydown = (e) => {
+    if (e.key === 'Enter') {
+      const cmd = input.value.toLowerCase().trim();
+      let res = '';
+      if (cmd === 'enable') res = 'Switch#';
+      else if (cmd === 'show ip int brief') res = 'Vlan1   192.168.1.1   YES manual up up';
+      else if (cmd === 'help') res = 'Commands: enable, show ip int brief, help, clear';
+      else if (cmd === 'clear') { output.innerHTML = ''; input.value = ''; return; }
+      else res = `% Unknown command: ${cmd}`;
+
+      output.innerHTML += `<div><span style="color:var(--accent-cyan)">${settings.username}></span> ${cmd}</div><div>${res}</div>`;
+      input.value = '';
+    }
+  };
+}
+
+
+// PAGE: SETTINGS
+
+function renderSettings(container) {
+  const s = Store.getSettings();
+  container.innerHTML = `
+    <h2>System Settings</h2>
+    <div class="card">
+      <label>Operator Name</label>
+      <input type="text" id="user-name" value="${s.username}" style="margin-top:5px">
+    </div>
+    <div class="grid">
+      <div class="card">
+        <label>Visual Theme</label>
+        <select id="theme-sel" style="margin-top:5px">
+          <option value="dark" ${s.theme === 'dark' ? 'selected' : ''}>Dark Mode</option>
+          <option value="light" ${s.theme === 'light' ? 'selected' : ''}>Light Mode</option>
+        </select>
+      </div>
+      <div class="card">
+        <label>Font Size</label>
+        <select id="font-sel" style="margin-top:5px">
+          <option value="12px" ${s.fontSize === '12px' ? 'selected' : ''}>Small</option>
+          <option value="14px" ${s.fontSize === '14px' ? 'selected' : ''}>Medium</option>
+          <option value="16px" ${s.fontSize === '16px' ? 'selected' : ''}>Large</option>
+        </select>
+      </div>
+    </div>
+    <button class="btn btn-primary" id="save-settings">Save Changes</button>
+    <button class="btn btn-outline" style="margin-left:10px" onclick="if(confirm('Delete all notes?')) { localStorage.clear(); location.reload(); }">Clear All Data</button>
+  `;
+
+  document.getElementById('save-settings').onclick = () => {
+    const settings = {
+      username: document.getElementById('user-name').value,
+      theme: document.getElementById('theme-sel').value,
+      fontSize: document.getElementById('font-sel').value
+    };
+    Store.save('nb_settings', settings);
+    Router.applyTheme();
+    alert('Settings applied.');
+    location.hash = 'dashboard';
+  };
+}
+
+
+// BOOTSTRAP
+
+Router.init();
+
+</script>
+</body>
+</html>
